@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser MCP V4.2.0 · 部署与使用说明</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:#f4f7f8;color:#193340;font:16px/1.85 "Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1140px;margin:auto;display:grid;gap:38px;grid-template-columns:210px minmax(0,1fr);padding:36px 20px}
+aside{position:sticky;top:36px;align-self:start}aside b{display:block;font:700 14px/1.6 monospace;letter-spacing:.06em;color:#146054;margin:8px 0 20px}
+aside a{display:block;color:#255655;padding:8px 0;font-size:14px;text-decoration:none;border-top:1px solid #d7e5e4}a{color:#006e5d}a:hover{text-decoration:underline}
+article{background:white;border-top:6px solid #137563;border-radius:10px;padding:clamp(18px,4vw,50px);overflow-wrap:anywhere}
+h1{font-size:clamp(22px,3vw,32px);line-height:1.4;margin-top:0;color:#124438}h2{font-size:23px;color:#085c50;border-top:1px solid #c5ded8;padding-top:24px;margin-top:40px}h3{font-size:18px}
+li{margin:10px 0}blockquote{background:#e9f6f1;border-left:4px solid #16836e;margin:24px 0;padding:8px 20px}
+table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.6}td,th{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #dde6e5}
+th{background:#13584e;color:#fff}tr:nth-child(even){background:#f1f7f6}code{font: .92em/1.65 Consolas,monospace;background:#eaf3f2;padding:2px 4px;border-radius:4px}
+pre{background:#193640;color:#edfffb;overflow:auto;padding:18px;border-radius:8px;font-size:15px}pre code{background:none;padding:0}
+@media(max-width:800px){main{display:block;padding:8px}aside{position:static}aside a{display:inline-block;margin-right:12px}ol,ul{padding-left:22px}table{display:block;overflow:auto}}
+@media print{aside{display:none}main{display:block;padding:0}article{padding:0;border:none}body{font-size:10pt;background:white}pre{white-space:pre-wrap;color:black}h2,h3{break-after:avoid}tr,pre,blockquote{break-inside:avoid}th{color:black}}
+</style><main><aside><b>同页 / BROWSER MCP<br>V4.2.0</b><a href="#s1">1　升级或安装</a><a href="#s2">2　ChatGPT 附件与验收</a><a href="#s3">3　接入 MCP 客户端</a><a href="#s4">4　工具与 HTTP 接口</a><a href="#s5">5　常见问题</a><a href="#s6">6　使用边界与版本差异</a></aside><article><h1>Browser MCP V4.2.0 部署与使用说明</h1>
+<p>在日常使用的 Chrome 中授权一个标签页，让本机 Agent 通过 MCP 或 HTTP 操作它。默认开启协作模式。你在目标页手动操作时，插件会暂停后续指令，直到你点击「恢复协作」。</p>
+<p><strong>本次更新支持在 ChatGPT 对话中添加附件。</strong> 已部署 V4.1.1 的用户请先更新服务与扩展。第 2 节包含 Windows 快速操作、MCP 与 HTTP 调用、预览核对和故障处理。</p>
+<p><strong>首次验收请使用本机测试台。</strong> 服务不主动移动真实鼠标、不发送系统按键、不切换前台窗口。网页本身仍可打开新窗口、移动网页焦点或弹出下载确认框。需要确定 AI 已停止读写时，请先按「暂停」并核对状态。</p>
+<h2 id="s1">1　升级或安装</h2>
+<h3>先看右上角的连接状态</h3>
+<p><strong>旧版出现「重新配对，请授权」且右上角显示「服务在线」时，配对已成功。</strong> 打开目标网页，点「授权当前标签页」。看到「协作中」即可。先前服务器未启动时留下的 Chrome 控制台报错不代表现在仍断开。</p>
+<table>
+<thead>
+<tr>
+  <th>状态或提示</th>
+  <th>处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>已配对，等待授权</td>
+  <td>无需重复输入密钥。到目标网页点击「授权当前标签页」</td>
+</tr>
+<tr>
+  <td>协作中</td>
+  <td>此页已授权。人工输入触发暂停后可点「恢复协作」</td>
+</tr>
+<tr>
+  <td>ERR_CONNECTION_REFUSED</td>
+  <td>此次连接未到密钥校验。启动 start.bat 并保持窗口开启，检查 /health 后点「重新连接本机服务」</td>
+</tr>
+<tr>
+  <td>4401</td>
+  <td>服务拒绝了密钥。请使用正在运行的 start.bat 同目录的 pairing.txt 重新配对</td>
+</tr>
+<tr>
+  <td>4409</td>
+  <td>已有插件连接。停用其他配置中的同名扩展或旧版扩展</td>
+</tr>
+</tbody>
+</table>
+<p>双击 <strong>check_pairing.bat</strong> 只检查本机服务和密钥是否匹配，不读取页面，不显示密钥。KEY_OK 表示当前目录密钥正确，扩展待连接。CONNECTED 表示已有扩展连接。OFFLINE 表示服务不可达。KEY_MISMATCH 表示当前目录的密钥与正在运行的服务不一致。若要向他人反馈，发检查结果即可，不要发送 pairing.txt。</p>
+<h3>已装 V4 或 V4.1 的用户</h3>
+<ol>
+<li>在插件中停止当前任务，在服务窗口按 Ctrl+C。备份原程序目录。</li>
+<li>解压新版，将 <strong>Browser_MCP_v4_2 文件夹里面的内容</strong> 复制到旧程序目录，覆盖同名程序文件。确认原来的 extension 文件夹内直接是新版 manifest.json。保留原有 pairing.txt、.venv、uploads 和本机 MCP 配置。不要覆盖已有个人文件。新增附件测试样本为 uploads/sample.png 和 uploads/示例文档.txt。如有同名文件，请先移到别处。</li>
+<li>运行原目录下的 start.bat。在 <code>chrome://extensions/</code> 找到「同页 · Browser MCP」，点击重新加载，版本应为 4.2.0。刷新需要操作的旧网页，再授权一次。重新启动客户端的 MCP 连接以加载新版 browser_upload 工具参数。</li>
+<li>确认 <a href="http://127.0.0.1:8765/health">健康检查</a> 显示 4.2.0。在原路径升级可沿用原配对和客户端配置。升级后插件仅在服务确认配对成功时保存新密钥。若选择全新目录，先停用旧扩展，再按照下面的步骤加载新目录。不要同时连接两个实例。</li>
+</ol>
+<h3>首次安装</h3>
+<p>建议在 Windows 10/11 使用 Python 3.11 或 3.12 和桌面 Chrome 116 及以上版本。无需安装 Selenium、ChromeDriver、Node.js 或额外浏览器。需要允许加载本地扩展。若公司策略禁止加载，请联系管理员。</p>
+<ol>
+<li>先在 V3 窗口按 Ctrl+C 关闭旧服务。两个版本默认都占用 8765 端口。把整个 ZIP 解压到可长期保留、当前账户可写的路径，例如 <code>D:\Browser_MCP_v4_2</code>。不要在压缩包里直接双击。</li>
+<li>双击 <strong>start.bat</strong>。脚本创建独立的 .venv，首次联网安装依赖，在本机生成 pairing.txt 和 MCP 配置示例。保持控制台开启。看到 Uvicorn running 后，在 Chrome 打开 <a href="http://127.0.0.1:8765/health">健康检查</a>，应显示 Browser MCP 和 4.2.0。</li>
+<li>在 Chrome 地址栏输入 <code>chrome://extensions/</code>，打开右上角「开发者模式」，点击「加载已解压的扩展程序」，选择项目内的 <strong>extension 文件夹</strong>。该目录下应直接看到 manifest.json。建议将「同页 · Browser MCP」固定到工具栏。</li>
+<li>打开 <a href="http://127.0.0.1:8765/demo">本机测试台</a>。复制 pairing.txt 中的完整 43 位密钥，点工具栏里的扩展图标，粘贴后点「配对并连接」。配对只需做一次。配对码不要发送给 AI、其他人或网页。复制完成后清除剪贴板中保存的密钥。</li>
+<li>确认插件显示「服务在线」，在测试台标签页点 <strong>授权当前标签页</strong>。看到「协作中」和 http://127.0.0.1:8765 即可。授权后先不要点击网页正文，以免触发暂停。</li>
+</ol>
+<p>每次开机后运行 start.bat，打开目标网页并授权即可。若更换项目目录，请重新创建 .venv、生成配置并重新加载扩展。更新插件后在扩展管理页点击重新加载，刷新目标页再授权。</p>
+<h3>如何让同一标签页持续授权</h3>
+<p><strong>日常使用 ChatGPT 时</strong>，在目标标签页打开插件，直接点「授权当前标签页」。切换聊天、自动更新标题、同源地址变化和刷新都保留授权。打开其他标签不会把授权转移过去。</p>
+<p><strong>需要从一个网站跳到另一个网站时</strong>，在授权前勾选「同一标签页跨网站持续授权」，在 Chrome 提示中允许网站访问。也可以在跨站后显示的「等待页面连接」界面点「允许同一标签页跨网站访问」。Chrome 申请的是所有 HTTP 和 HTTPS 网站的访问权限，程序只向所选标签页分发操作。只使用单个网站时可保持不勾选。Chrome 层的网站许可可在扩展详情中调整。停止当前任务会解除标签绑定，已授予扩展的网站权限需单独管理。</p>
+<table>
+<thead>
+<tr>
+  <th>变化</th>
+  <th>V4.2 行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>只改变标题、图标或前台标签页</td>
+  <td>保留目标与现有控件引用</td>
+</tr>
+<tr>
+  <td>刷新、切换对话、返回或前进</td>
+  <td>自动重新连接原标签页，需重新获取 snapshot，无需重复点授权</td>
+</tr>
+<tr>
+  <td>进入其他网站且未开启跨站权限</td>
+  <td>保留绑定并等待，不能操作新网站。可允许跨站或回到已获许可的页面</td>
+</tr>
+<tr>
+  <td>本地服务短暂断开、扩展后台休眠</td>
+  <td>在本次 Chrome 会话中保留目标及控制模式，重连后重新获取快照</td>
+</tr>
+<tr>
+  <td>手动点击、打字或使用滚轮</td>
+  <td>协作模式会暂停。点「恢复协作」即可，不必重新授权</td>
+</tr>
+<tr>
+  <td>关闭原标签页、标签编号改变、显式停止、重新配对、重启 Chrome 或重载扩展</td>
+  <td>结束此次授权。新目标需要用户明确授权</td>
+</tr>
+</tbody>
+</table>
+<p>Chrome 内部页面、扩展商店和被组织策略禁止的网站仍不可操作。原标签页被休眠、当前页面没有权限或加载未完成时，面板会显示等待状态。页面可用后可点击「重连原标签页」。授权保留期间，Agent 可在重连后继续工作。需要彻底结束时，请点击「停止并解除授权」。</p>
+<p>Chrome 的权限机制可查阅 <a href="https://developer.chrome.com/docs/extensions/develop/concepts/activeTab">activeTab 说明</a> 和 <a href="https://developer.chrome.com/docs/extensions/reference/api/permissions">可选网站权限说明</a>。</p>
+<h2 id="s2">2　ChatGPT 附件与验收</h2>
+<h3>先在本机试传图片和文档</h3>
+<ol>
+<li>打开 <a href="http://127.0.0.1:8765/attachments">本机附件测试页</a>。确认扩展和 /health 均显示 4.2.0，授权测试页，保持「协作中」。</li>
+<li>双击 <strong>test_upload.bat</strong>。脚本仅使用包内的 sample.png 和 示例文档.txt，检查文件名、字节数及文件类型。它会核对测试文件内容和本机页面身份，不把测试样本交给外部网站。</li>
+<li>成功时，网页显示图片缩略图和文档卡片，控制台出现两行 PASS。重复验收前刷新页面。如果手动点击测试页触发了暂停，先按「恢复协作」。</li>
+<li>测试结束时点击「停止并解除授权」，切到需要使用的 ChatGPT 对话后授权目标标签页。无需为此开启跨网站授权。</li>
+</ol>
+<h3>在 ChatGPT 中添加附件</h3>
+<p><strong>添加文件可能立即将内容上传到目标网站。</strong> 请确认文件允许交给目标对话，建议先用随包样本测试。V4.2 只负责添加附件，不会自行点击发送。以下是两种调用方式，任选一种即可。</p>
+<ul>
+<li><strong>直接试用</strong>　把文件放到正在运行的 start.bat 旁边的 uploads 文件夹。打开目标对话，核对并授权该标签页。双击 <strong>attach_chatgpt.bat</strong>，选择文件序号，按回车采用 auto，核对文件和对话后输入 Y。脚本只允许授权的 ChatGPT 网页，每次只处理一个文件。</li>
+<li><strong>交给 Agent</strong>　让客户端重载 MCP 工具定义，先调用 browser_status 核对目标网站，再用 browser_snapshot 获得新快照，最后调用 browser_upload。当前有且只有一个可识别对话框时，ChatGPT 页面只需传 filename。若有多个候选，选择 attachment_target 为 true 的目标并传入 ref。其他网站必须传 ref。</li>
+</ul>
+<p>示例 Agent 指令如下。请将文件名替换成你已放到 uploads 中的实际文件名。</p>
+<blockquote>
+<p>先检查当前授权的是我的 ChatGPT 标签页，获取新快照。使用 browser_upload，把“测试报告.pdf”添加到输入框，method 使用 auto。检查附件预览。若未确认、出现错误或正在处理，停止并告知我。不要重复上传，不要点击发送。</p>
+</blockquote>
+<p>使用 HTTP 客户端时，按第 4 节设置请求头，向 /api 依次发送以下三个独立请求。执行上传前核对 status 的 origin 和 attached。示例假定目标为 ChatGPT，且 uploads 中存在示例文件。</p>
+<pre><code class="language-jsonl">{&quot;action&quot;:&quot;status&quot;}
+{&quot;action&quot;:&quot;snapshot&quot;,&quot;limit&quot;:50}
+{&quot;action&quot;:&quot;upload&quot;,&quot;filename&quot;:&quot;示例文档.txt&quot;,&quot;method&quot;:&quot;auto&quot;}
+</code></pre>
+<p>在本机测试页或其他已授权页面上，上传请求的 ref 应替换为<strong>刚获取的</strong>对话输入框或文件控件引用。</p>
+<pre><code class="language-json">{&quot;action&quot;:&quot;upload&quot;,&quot;ref&quot;:&quot;e0123456789abcdef&quot;,&quot;filename&quot;:&quot;sample.png&quot;,&quot;method&quot;:&quot;auto&quot;}
+</code></pre>
+<table>
+<thead>
+<tr>
+  <th>method</th>
+  <th>使用方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>auto</td>
+  <td>优先使用对话区关联的文件选择控件，包括隐藏控件。未找到唯一合适控件时，图片走 paste，文档走 drop</td>
+</tr>
+<tr>
+  <td>input</td>
+  <td>仅使用匹配文件类型的选择控件。普通可见文件选择框沿用原来的 ref 调用</td>
+</tr>
+<tr>
+  <td>paste</td>
+  <td>向聊天输入区派发带图片文件的粘贴事件，不读写系统剪贴板</td>
+</tr>
+<tr>
+  <td>drop</td>
+  <td>在聊天输入区模拟文件拖放，不移动真实鼠标</td>
+</tr>
+</tbody>
+</table>
+<p>单次调用只投递一次，没有预览时不会自动改用另一种方式。若需要多个附件，逐个调用，每次先核对上一份文件的预览与处理状态，并重新获取快照。服务仅接受 uploads 根目录内的普通文件名，<strong>每个文件最大 16 MiB</strong>，不接受绝对路径和子目录。按扩展名识别 PNG、JPEG、PDF、Word、Excel、PPT、TXT、CSV 等常用类型，网页最终接受的格式、大小和数量以目标账号和页面提示为准。</p>
+<h3>如何判读结果</h3>
+<table>
+<thead>
+<tr>
+  <th>结果</th>
+  <th>含义和下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>preview_observed</td>
+  <td>对话区域出现匹配文件名或新增的附件标记。核对实际文件，等网页处理完毕</td>
+</tr>
+<tr>
+  <td>selected</td>
+  <td>普通文件控件完成选择。可能还需用户在网页上提交</td>
+</tr>
+<tr>
+  <td>UPLOAD_UNCONFIRMED</td>
+  <td>已派发文件事件，约 3.6 秒内未识别到新预览。先人工查看页面，避免重复上传</td>
+</tr>
+<tr>
+  <td>ALREADY_ATTACHED</td>
+  <td>检测到同名附件，请先核对现有预览</td>
+</tr>
+<tr>
+  <td>ATTACHMENT_BUSY</td>
+  <td>发现处理进度。等上一项完成后再继续</td>
+</tr>
+<tr>
+  <td>COMPOSER_REQUIRED、REF_REQUIRED</td>
+  <td>获取新的快照，选择对话区 attachment_target 对应的 ref</td>
+</tr>
+<tr>
+  <td>NO_FILE_INPUT、FILE_TYPE</td>
+  <td>当前方式没有合适控件，或文件类型不适用。确认先前没有添加附件，再选择其他方式</td>
+</tr>
+<tr>
+  <td>FILE_ERROR</td>
+  <td>检查文件是否在当前服务的 uploads 根目录，文件名大小写是否完全匹配，文件是否超过 16 MiB</td>
+</tr>
+</tbody>
+</table>
+<p>返回中的 evidence 为 filename 或 new_attachment_marker，busy 是当时网页上是否可见进度标记。attachment_markers 是页面标记数，一个文件可能有多个标记。<strong>这些字段不能证明远端已处理完毕。</strong> 本工具不调用 ChatGPT 私有接口，不读取账户凭据。若页面拒绝合成事件，请手动用网页附件按钮上传，完成后再恢复协作。</p>
+<p>参考 <a href="https://help.openai.com/en/articles/8400551-chatgpt-image-inputs-faq">OpenAI 图片输入说明</a> 和 <a href="https://help.openai.com/en/articles/8555545-file-uploads-faq">文件上传说明</a>。</p>
+<h3>验证多行输入和切换对话</h3>
+<p>在 <a href="http://127.0.0.1:8765/editor">本机富文本测试页</a> 授权后，双击 <strong>test_editor.bat</strong>。预期依次出现三行 PASS，分别验证中文多行填写、仅改变标题、同一标签页切换对话后再次填写。测试不会访问 ChatGPT 或发送消息。若先前已授权本机测试台，用该标签页的地址栏打开此链接即可。</p>
+<h3>在 ChatGPT 等编辑器中填写草稿</h3>
+<ol>
+<li>用户先打开目标对话并授权该标签页，确认当前草稿可以被覆盖。</li>
+<li>Agent 调用 browser_snapshot，优先查找 id 为 prompt-textarea 的可见控件。也可按 type 为 contenteditable、标签和可编辑状态识别输入区。不要复用上一次对话的 ref。</li>
+<li>调用 browser_fill，传入该控件的 ref 和 text。支持中文、表情、换行、覆盖及空字符串清空。输入按纯文本处理，工具本身不发送、不敲回车。返回 data.verified 为 true 表示写入后的网页内容与预期一致，不表示远程保存或提交完成。为避免泄露草稿，browser_text 不会返回编辑区内容。</li>
+<li>若用户手动点了「新对话」，协作模式会因人工点击而暂停。确认页面后点「恢复协作」。若希望手动浏览期间 AI 也能继续操作，可在插件内确认切换到自动模式，注意避免两者同时修改同一内容。</li>
+</ol>
+<p>可交给本机 Agent 的测试指令如下。</p>
+<blockquote>
+<p>先确认已授权的目标是我指定的 ChatGPT 标签页，再获取页面快照。把“第一行测试”和“第二行测试”分两行填写到对话输入框。只写草稿，检查 verified，不要发送。遇到页面切换先更新快照。遇到人工暂停或执行结果未知时停止。</p>
+</blockquote>
+<h3>常规验收</h3>
+<p>在资源管理器中双击以下脚本即可，不需要先配置外部 AI 客户端。</p>
+<table>
+<thead>
+<tr>
+  <th>步骤</th>
+  <th>操作</th>
+  <th>预期结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>1</td>
+  <td>双击 check_mcp.bat</td>
+  <td>stdio、Streamable HTTP 均显示 PASS，均有 9 个工具。已授权时 connected=True、mode=cooperative</td>
+</tr>
+<tr>
+  <td>2</td>
+  <td>双击 demo.bat</td>
+  <td>自动填写随机测试名称、选择「接口联调」、点击按钮并读取结果，终端显示 PASS</td>
+</tr>
+<tr>
+  <td>3</td>
+  <td>用鼠标点击测试页输入框，在其中手动编辑</td>
+  <td>插件徽标显示「暂停」。再次运行 demo.bat 会提示暂停，你的文字保留</td>
+</tr>
+<tr>
+  <td>4</td>
+  <td>在扩展中点击「人工接管」</td>
+  <td>AI 可以读取可见正文与控件，写入被拒绝。已填写的普通输入框值不会通过快照返回</td>
+</tr>
+<tr>
+  <td>5</td>
+  <td>点击「恢复协作」，再运行 demo.bat</td>
+  <td>脚本重新获取控件并填写一组新测试数据</td>
+</tr>
+<tr>
+  <td>6</td>
+  <td>点「停止并解除授权」</td>
+  <td>保留页面和本机连接，后续页面操作被拒绝，直至再次授权</td>
+</tr>
+</tbody>
+</table>
+<p>check_mcp.bat 的 PASS 仅表示 MCP 链路正常。如果 connected=False，需先完成插件配对。demo.bat 才会操作演示页，且每次执行会覆盖演示表单。实际业务任务的进度由 Agent 管理，恢复按钮不会自动重放、继续或撤销上次请求。</p>
+<h3>模式与优先级</h3>
+<table>
+<thead>
+<tr>
+  <th>面板状态</th>
+  <th>AI 读取</th>
+  <th>AI 操作</th>
+  <th>人工介入</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>协作中 cooperative</td>
+  <td>允许</td>
+  <td>允许</td>
+  <td>检测到目标页的人工操作时暂停</td>
+</tr>
+<tr>
+  <td>自动运行 auto</td>
+  <td>允许</td>
+  <td>允许</td>
+  <td>不自动让出控制，需要先手动暂停。切换须确认</td>
+</tr>
+<tr>
+  <td>已暂停 paused</td>
+  <td>禁止</td>
+  <td>禁止</td>
+  <td>人工自由操作，可查服务状态</td>
+</tr>
+<tr>
+  <td>人工接管 manual</td>
+  <td>允许</td>
+  <td>禁止</td>
+  <td>可让 AI 观察页面文字，注意隐私</td>
+</tr>
+<tr>
+  <td>已解除 stopped</td>
+  <td>禁止</td>
+  <td>禁止</td>
+  <td>再次授权后才可访问</td>
+</tr>
+</tbody>
+</table>
+<p>协作模式监听授权页顶层文档中的真实点击、按键、滚轮、触摸、输入、粘贴及拖放。单纯移动鼠标、操作其他标签或使用 Excel 不会主动改变控制对象。浏览器地址栏、系统对话框、内嵌 iframe 等区域的输入可能无法检测。涉及敏感内容时应先暂停或解除授权。</p>
+<p><strong>暂停只拦截后续动作。</strong> 已发出的订单、提交或下载无法撤销。遇到 CHANGED 或 UNKNOWN_RESULT 先人工核对。Agent 没有恢复权限。模式变化、新快照都会使旧元素引用失效。页面跳转后，重新获取快照即可。若当时处于暂停或人工接管，页面跳转也会保留该模式。</p>
+<h2 id="s3">3　接入 MCP 客户端</h2>
+<p>推荐本地 <strong>stdio</strong>。只需选择一种接入方式，避免两个 Agent 交叉执行。两种方式都需要保持本机服务运行。MCP 客户端须能访问运行 Chrome 的这台电脑，云端会话中的 127.0.0.1 不指向你的电脑。</p>
+<h3>方式 A　stdio</h3>
+<p>首次运行 start.bat 后，项目根目录会生成 <code>mcp.local.json</code> 和 <code>mcp.local.toml</code>，其中已写入本机绝对路径，不含密钥。根据客户端支持的格式，将 browser_v4 条目合并进现有配置，保存并重载客户端。不要覆盖其他 MCP 服务。若客户端提供图形界面，命令填写 .venv 中的 python.exe 完整路径，参数只填 stdio_mcp.py 的完整路径。</p>
+<p>以下为安装在 D 盘时的 JSON 示例，以自动生成的文件为准。</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;browser_v4&quot;: {
+      &quot;command&quot;: &quot;D:\\Browser_MCP_v4_2\\.venv\\Scripts\\python.exe&quot;,
+      &quot;args&quot;: [&quot;D:\\Browser_MCP_v4_2\\stdio_mcp.py&quot;]
+    }
+  }
+}
+</code></pre>
+<p>stdio_mcp.py 由客户端启动，自动读取同目录 pairing.txt。不要把 start.bat 或 server.py 作为 stdio 命令。</p>
+<h3>方式 B　Streamable HTTP</h3>
+<p>支持自定义鉴权头的本地 MCP 客户端可用以下设置。尖括号中的内容需要替换，不要把密钥放在 URL 中。若客户端不能设置请求头，使用方式 A。</p>
+<pre><code class="language-text">URL  http://127.0.0.1:8765/mcp
+Authorization: Bearer &lt;pairing.txt 中的完整密钥&gt;
+</code></pre>
+<h3>第一条 Agent 指令</h3>
+<blockquote>
+<p>调用 browser_status，确认目标是本机测试台且处于协作模式。获取 browser_snapshot，找到“测试名称”，填入“第一轮”，选择“接口联调”，点击“生成测试结果”，最后用 browser_text 读回结果。遇到暂停、接管、断开或结果未知时停止，不自动重试。</p>
+</blockquote>
+<h2 id="s4">4　工具与 HTTP 接口</h2>
+<p>HTTP 和 MCP 共用同一个目标和最新快照。HTTP 客户端向 <code>http://127.0.0.1:8765/api</code> 发送 POST，设置 Content-Type 为 application/json，并携带第 3 节的 Authorization 请求头。请求体中 action 和参数同级。</p>
+<table>
+<thead>
+<tr>
+  <th>MCP 工具</th>
+  <th>HTTP action</th>
+  <th>参数与结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>browser_status</td>
+  <td>status</td>
+  <td>无参数。返回 connected、attached、cross_site、mode、origin、reason 和 needs_snapshot。attached 表示已连接目标文档</td>
+</tr>
+<tr>
+  <td>browser_snapshot</td>
+  <td>snapshot</td>
+  <td>limit 默认 50，范围 1–100。offset 默认 0，最大 5000。返回 elements 和 has_more</td>
+</tr>
+<tr>
+  <td>browser_text</td>
+  <td>text</td>
+  <td>limit 默认 5000，最大 20000。返回 text、truncated 等</td>
+</tr>
+<tr>
+  <td>browser_fill</td>
+  <td>fill</td>
+  <td>ref、text。覆盖普通输入框、文本域或 contenteditable 富文本编辑器，最多 20000 个 UTF-16 单元</td>
+</tr>
+<tr>
+  <td>browser_click</td>
+  <td>click</td>
+  <td>ref。点击普通按钮或链接</td>
+</tr>
+<tr>
+  <td>browser_select</td>
+  <td>select</td>
+  <td>ref、value。使用快照中的选项值，支持原生单选下拉框，最多检查前 50 个选项</td>
+</tr>
+<tr>
+  <td>browser_scroll</td>
+  <td>scroll</td>
+  <td>dy 为垂直像素整数，范围 −10000 至 10000，正值向下</td>
+</tr>
+<tr>
+  <td>browser_upload</td>
+  <td>upload</td>
+  <td>filename、可选 method，ChatGPT 可省略 ref。每次一个文件，最大 16 MiB</td>
+</tr>
+<tr>
+  <td>browser_download</td>
+  <td>download</td>
+  <td>ref。触发含 download 属性的下载链接</td>
+</tr>
+</tbody>
+</table>
+<p>授权或恢复后先调用 snapshot。根据控件 label、tag、id 等识别目标，将返回的 ref 传给下一条操作。每次 snapshot 都会替换上一批 ref，翻页也会替换。不要同时运行多个修改任务。</p>
+<h3>Python 示例</h3>
+<p>在项目根目录执行，复用 demo.py 中的标准库客户端。示例限定在本机演示页。执行前先授权该页面。</p>
+<pre><code class="language-python">from demo import DemoClient, KEY_FILE
+
+client = DemoClient(KEY_FILE.read_text(encoding=&quot;ascii&quot;).strip())
+print(client.call(&quot;status&quot;))
+ref = client.find(&quot;demo-name&quot;)
+print(client.call(&quot;fill&quot;, ref=ref, text=&quot;机组测试&quot;))
+print(client.call(&quot;click&quot;, ref=client.find(&quot;demo-run&quot;)))
+print(client.call(&quot;text&quot;, limit=3000)[&quot;text&quot;])
+</code></pre>
+<p>HTTP 请求体示例，第一条返回最新控件表。第二条的 ref 仅为格式示例。</p>
+<pre><code class="language-jsonl">{&quot;action&quot;:&quot;snapshot&quot;,&quot;limit&quot;:50,&quot;offset&quot;:0}
+{&quot;action&quot;:&quot;fill&quot;,&quot;ref&quot;:&quot;e0123456789abcdef&quot;,&quot;text&quot;:&quot;机组测试&quot;}
+</code></pre>
+<p>成功时返回 <code>{&quot;ok&quot;:true,&quot;data&quot;:{...}}</code>。业务失败返回 <code>{&quot;ok&quot;:false,&quot;error&quot;:&quot;PAUSED&quot;,&quot;message&quot;:&quot;...&quot;}</code> 等。MCP 调用也要检查 ok 字段。控制台与接口不会保存任务队列。</p>
+<h3>文件操作</h3>
+<p>只将明确允许发送给目标网站的文件放进 uploads。客户端仅传文件名。抓取测试页快照，找到 id 为 demo-file 的控件，将其 ref 与 <code>filename=&quot;example.txt&quot;</code> 传给 browser_upload。测试页应显示文件名和大小。某些业务网站在选择文件后立即发送，其他网站需另点提交。请在页面核实结果。</p>
+<p>下载时找到 id 为 demo-save 的链接并调用 browser_download，检查 Chrome 下载记录。保存位置和询问选项沿用 Chrome 设置。点击成功只说明已触发链接。插件不访问浏览器的全部下载记录，不提供 V3 的 fetch 或下载进度接口。</p>
+<h2 id="s5">5　常见问题</h2>
+<table>
+<thead>
+<tr>
+  <th>现象</th>
+  <th>建议操作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>启动窗口报错或端口占用</td>
+  <td>检查 Python 版本、pip 网络和旧版 8765 服务。不要同时启动两个实例</td>
+</tr>
+<tr>
+  <td>插件一直显示连接中断</td>
+  <td>保持 start.bat 运行，访问 /health，检查是否有其他浏览器配置文件连接，重新配对</td>
+</tr>
+<tr>
+  <td>无法授权</td>
+  <td>切到加载完成的普通 HTTP/HTTPS 网页，再点插件。内部设置页、扩展商店和本地文件页不适用</td>
+</tr>
+<tr>
+  <td>401 或 403</td>
+  <td>核对 Bearer 密钥，使用本机客户端。不要从其他网页跨站调用</td>
+</tr>
+<tr>
+  <td>PAUSED、MANUAL、STOPPED</td>
+  <td>查看插件面板，由用户恢复协作或重新授权</td>
+</tr>
+<tr>
+  <td>SNAPSHOT_REQUIRED、STALE_REF</td>
+  <td>获取新快照，根据最新状态重新判断下一步</td>
+</tr>
+<tr>
+  <td>BUSY</td>
+  <td>已有命令正在运行，本次未排队。等待上一条完成</td>
+</tr>
+<tr>
+  <td>PAGE_LOADING、PAGE_CHANGED</td>
+  <td>等待页面连接后重取快照。仅重试读取，不要重发写入</td>
+</tr>
+<tr>
+  <td>FILL_NOT_APPLIED、INPUT_REJECTED</td>
+  <td>编辑器拒绝或回滚了输入。人工核对草稿，避免直接提交</td>
+</tr>
+<tr>
+  <td>CHANGED、UNKNOWN_RESULT</td>
+  <td>检查网页是否已提交。不要直接重试写操作</td>
+</tr>
+<tr>
+  <td>控件找不到</td>
+  <td>检查分页、控件是否可见、是否位于 iframe、封闭组件、画布或自定义编辑器内</td>
+</tr>
+<tr>
+  <td>配对码需要更换</td>
+  <td>停止服务，移走本机 pairing.txt，重新运行 start.bat，在插件中重新配对并更新 HTTP 客户端</td>
+</tr>
+</tbody>
+</table>
+<h3>手动安装与开发测试</h3>
+<p>Windows 命令提示符下，从项目根目录执行以下命令，与 start.bat 二选一。</p>
+<pre><code class="language-bat">python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe setup_local.py
+.venv\Scripts\python.exe server.py
+</code></pre>
+<p>Linux 或 macOS 可使用以下命令，扩展安装步骤相同。手动打开 pairing.txt，使用 .venv/bin/python 运行 demo.py、check_mcp.py。</p>
+<pre><code class="language-bash">python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python setup_local.py
+.venv/bin/python server.py
+</code></pre>
+<p>开发者回归测试可先关闭 8765 上的服务，在虚拟环境中运行 <code>python tests/integration.py</code>。脚本在临时目录启动服务并模拟插件连接。前端测试另需 Node.js 和 jsdom，在临时项目副本中运行以下命令。</p>
+<pre><code class="language-bash">npm install --no-save --no-package-lock jsdom@26 prosemirror-view@1 prosemirror-model@1 prosemirror-state@1 prosemirror-schema-basic@1
+node --test tests/content.test.cjs tests/worker.test.cjs tests/popup.test.cjs tests/prosemirror.cjs tests/upload.test.cjs
+</code></pre>
+<h2 id="s6">6　使用边界与版本差异</h2>
+<ul>
+<li>服务只监听本机 127.0.0.1。请勿映射外网、分享 pairing.txt 或打包已投入使用的工作目录。所有持有密钥的本机客户端共享当前授权。关闭服务使用 Ctrl+C。</li>
+<li>插件只注入用户授权的顶层网页，不接管其他标签。可见正文和控件标签可能包含业务信息，连接外部模型前请核对数据范围。不要在密码、验证码、付款等页面授权。遇到验证交给人工操作。</li>
+<li>本版通过 DOM 操作真实 Chrome。网页可以拒绝程序触发的事件。插件不绕过网站的自动化限制，不保证后台运行不中断。页面弹窗、下载提示和网站自身的焦点改变仍可能发生。</li>
+<li>V4 与 Selenium V3 是独立实现。V4 使用临时元素引用，未兼容 V3 的 /raw、任意网址打开、截图、下载取回及 CSS/XPath 调用格式。仍需 V3 时请分目录保存，切换版本前关闭当前服务。</li>
+<li>交付测试在 Python 3.12 环境中完成了 HTTP、两种 MCP、WebSocket 以及模拟浏览器 DOM 联调。在 jsdom 中使用真实 ProseMirror EditorView 验证了编辑器内部文档随输入同步。附件测试使用模拟的 Chrome 扩展接口和网页，未向外部网站发送真实文件。尚未在真实 Windows、Chrome 和 ChatGPT 页面验收。自定义编辑器、附件、富文本提及、跨框架内容和网站动态改版可能影响填写。</li>
+</ul>
+</article></main></html>
